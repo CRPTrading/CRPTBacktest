@@ -10,7 +10,7 @@ if lib_dir not in os.environ.get('LD_LIBRARY_PATH', ''):
     os.environ['PYTHONPATH'] = lib_dir + os.pathsep + os.environ.get('PYTHONPATH', '')
 
 import datetime
-from python_simulator import *
+from .python_simulator import *
 
 class DataStorage:
     def __init__(self):
