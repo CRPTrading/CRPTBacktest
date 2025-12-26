@@ -8,7 +8,7 @@ using namespace CRPT::Core;
 
 int main(int argc, char** argv)
 {
-    Finam::CSVTradesLoader tradesLoader({"/home/hexteran/Downloads//Si_251211.txt"});
+    Finam::CSVTradesLoader tradesLoader({"/home/hexteran/Downloads/finam_trades//2025-07-04.csv"});
     MarketDataSimulationManager marketDataManager({MDRow(tradesLoader.GetTrades())});
     WsServer server;
     Gateway gateway(server, 9002);
