@@ -1,5 +1,7 @@
 #pragma once
 
+#include <iostream>
+
 #include "entity.hpp"
 #include "../utils/helpers.hpp"
 #include "../definitions.h"
@@ -11,18 +13,19 @@ namespace CRPT::Core
     class IMarketDataTradesManager
     {
     public:
-        virtual std::vector<MDTrade>::iterator begin()
+        virtual std::vector<MDTradePtr>::iterator begin()
         {
-            return _data.begin();
+            return _pointers.begin();
         }
 
-        virtual std::vector<MDTrade>::iterator end()
+        virtual std::vector<MDTradePtr>::iterator end()
         {
-            return _data.end();
+            return _pointers.end();
         }
 
     protected:
         std::vector<MDTrade> _data;
+        std::vector<MDTradePtr> _pointers;
     };
 
     class MDRow
@@ -150,6 +153,7 @@ namespace CRPT::Core
                 iterator result(m_obj);
                 result.m_counters = counters;
                 result.m_currentElement = currentElement;
+                std::cout << "+ " << result.m_counters[0] << '!' << result.m_currentElement->EventTimestamp << '\n';
                 return result;
             }
 
@@ -179,6 +183,7 @@ namespace CRPT::Core
                     m_currentElement = m_obj.m_buffers[argmin][m_counters[argmin]]; // dangerous
                     ++m_counters[argmin];
                 }
+                std::cout << "++ " << m_counters[0] << '!' << m_currentElement->EventTimestamp << '\n';
                 return *this;
             };
 
@@ -190,7 +195,9 @@ namespace CRPT::Core
         };
 
         MarketDataSimulationManager() = default;
-        MarketDataSimulationManager(std::vector<MDRow> buffers) : m_buffers{buffers}
+        MarketDataSimulationManager(std::vector<MDRow> buffers) : 
+            m_buffers{buffers},
+            m_counters(buffers.size(), 0)
         {
         }
 
@@ -207,9 +214,60 @@ namespace CRPT::Core
             return iter;
         }
 
+        MarketDataUpdatePtr Step()
+        {
+            int argmin = -1;
+            Timestamp min = std::numeric_limits<Timestamp>::max();
+        
+            for (size_t i = 0; i < m_buffers.size(); ++i)
+            {
+                if (m_counters[i] < m_buffers[i].size())
+                {
+                    auto upd = m_buffers[i][m_counters[i]];
+                    if (upd && upd->EventTimestamp <= min)
+                    {
+                        min = upd->EventTimestamp;
+                        argmin = (int)i;
+                    }
+                }
+            }
+        
+            if (argmin == -1)
+                return nullptr;
+        
+            auto curr = m_buffers[argmin][m_counters[argmin]];
+            ++m_counters[argmin];
+            return curr;
+        }
+
+        MarketDataUpdatePtr Next()
+        {
+            int argmin = -1;
+            Timestamp min = std::numeric_limits<Timestamp>::max();
+        
+            for (size_t i = 0; i < m_buffers.size(); ++i)
+            {
+                if (m_counters[i] < m_buffers[i].size())
+                {
+                    auto upd = m_buffers[i][m_counters[i]];
+                    if (upd && upd->EventTimestamp <= min)
+                    {
+                        min = upd->EventTimestamp;
+                        argmin = (int)i;
+                    }
+                }
+            }
+        
+            if (argmin == -1)
+                return nullptr;
+        
+            return m_buffers[argmin][m_counters[argmin]];    
+        }
+
         void AddRow(const MDRow &row)
         {
             m_buffers.push_back(row);
+            m_counters.push_back(0);
         }
 
         void Clear()
@@ -219,6 +277,7 @@ namespace CRPT::Core
 
     private:
         std::vector<MDRow> m_buffers;
+        std::vector<u_int64_t> m_counters;
     };
 
     class CSVMarketDataTradesManager : public IMarketDataTradesManager

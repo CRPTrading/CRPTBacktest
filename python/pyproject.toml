@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "CRPTBacktest"
-version = "0.1.1a1"
+version = "0.2.1"
 description = "Tick data backtester"
 readme = "README.md"
 license-files = ["LICENSE"]

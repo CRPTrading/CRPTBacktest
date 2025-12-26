@@ -1,0 +1,105 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Realtime Candles</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      #chart { height: 50%; }
+      #topbar { position: absolute; top: 8px; left: 8px; z-index: 10; background: rgba(255,255,255,0.9); padding: 6px 8px; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <div id="topbar">
+      TF:
+      <select id="tf">
+        <option value="1">1s</option>
+        <option value="5">5s</option>
+        <option value="15">15s</option>
+        <option value="60" selected>1m</option>
+        <option value="300">5m</option>
+      </select>
+    </div>
+
+    <div id="chart"></div>
+
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <script>
+      const instrument = "SiH6_250428_251219";
+      const tfSelect = document.getElementById("tf");
+
+      const chart = LightweightCharts.createChart(document.getElementById("chart"), {
+        timeScale: { timeVisible: true }
+      });
+
+      // --- series creation (works on v4 or v5) ---
+      const candleSeries = (typeof chart.addCandlestickSeries === "function")
+        ? chart.addCandlestickSeries()
+        : chart.addSeries(LightweightCharts.CandlestickSeries);
+
+      const volumeSeries = (typeof chart.addHistogramSeries === "function")
+        ? chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" })
+        : chart.addSeries(LightweightCharts.HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "" });
+
+      // Put volumes in the bottom ~30% of the chart, price in the top ~70%
+      volumeSeries.priceScale().applyOptions({
+        scaleMargins: { top: 0.70, bottom: 0.00 }
+      });
+      candleSeries.priceScale().applyOptions({
+        scaleMargins: { top: 0.05, bottom: 0.30 }
+      });
+
+      function volColor(c) {
+        // green on up candle, red on down candle
+        return (c.c >= c.o) ? "rgba(0, 150, 136, 0.8)" : "rgba(255, 82, 82, 0.8)";
+      }
+
+      async function loadHistory(tf) {
+        const res = await fetch(`/history?instrument=${encodeURIComponent(instrument)}&tf=${tf}`);
+        const data = await res.json();
+
+        const candleData = data.candles.map(c => ({
+          time: c.t,
+          open: c.o,
+          high: c.h,
+          low: c.l,
+          close: c.c,
+        }));
+
+        const volumeData = data.candles.map(c => ({
+          time: c.t,
+          value: c.v ?? 0,
+          color: volColor(c),
+        }));
+
+        candleSeries.setData(candleData);
+        volumeSeries.setData(volumeData);
+      }
+
+      // Use wss if page is https
+      const wsProto = (location.protocol === "https:") ? "wss" : "ws";
+      const ws = new WebSocket(`${wsProto}://${location.host}/ws`);
+
+      let currentTf = parseInt(tfSelect.value, 10);
+
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type !== "candle") return;
+        if (msg.instrument !== instrument) return;
+        if (msg.tf !== currentTf) return;
+
+        const c = msg.candle;
+
+        candleSeries.update({ time: c.t, open: c.o, high: c.h, low: c.l, close: c.c });
+        volumeSeries.update({ time: c.t, value: c.v ?? 0, color: volColor(c) });
+      };
+
+      tfSelect.onchange = async () => {
+        currentTf = parseInt(tfSelect.value, 10);
+        await loadHistory(currentTf);
+      };
+
+      loadHistory(currentTf);
+    </script>
+  </body>
+</html>
